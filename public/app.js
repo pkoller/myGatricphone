@@ -29,15 +29,16 @@
   let autoSubmitted = false;
   let wantReconnect = false;
 
-  function connect(onOpen) {
+  // /ws creates a new room; /ws?code=ABCDE joins one
+  function connect(code, onOpen) {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}`);
+    ws = new WebSocket(`${proto}://${location.host}/ws${code ? `?code=${code}` : ''}`);
     ws.onopen = onOpen;
     ws.onmessage = (e) => handle(JSON.parse(e.data));
     ws.onclose = () => {
       if (wantReconnect && me.code) {
         toast('Connection lost, reconnecting…');
-        setTimeout(() => connect(() => send({ type: 'join', code: me.code, playerId: me.id, name: myName() })), 1500);
+        setTimeout(() => connect(me.code, () => send({ type: 'join', code: me.code, playerId: me.id, name: myName() })), 1500);
       }
     };
   }
@@ -60,8 +61,13 @@
         render();
         break;
       case 'revealChain':
-        revealData = msg;
-        renderReveal();
+        revealData = { chain: msg.chain, ownerName: msg.ownerName, length: msg.length, entries: [] };
+        break;
+      case 'revealEntry':
+        if (revealData && revealData.chain === msg.chain) {
+          revealData.entries[msg.index] = msg.entry;
+          renderReveal();
+        }
         break;
       case 'error':
         toast(msg.message);
@@ -91,7 +97,7 @@
 
   $('createBtn').onclick = () => {
     const name = needName(); if (!name) return;
-    connect(() => send({ type: 'create', name }));
+    connect(null, () => send({ type: 'create', name }));
   };
   $('joinBtn').onclick = () => {
     const name = needName(); if (!name) return;
@@ -99,7 +105,7 @@
     if (code.length !== 5) return toast('Room codes have 5 letters');
     // reuse our id if we're rejoining the same room in this tab (e.g. after a refresh)
     const playerId = me.code === code ? me.id : null;
-    connect(() => send({ type: 'join', code, name, playerId }));
+    connect(code, () => send({ type: 'join', code, name, playerId }));
   };
   $('codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('joinBtn').click());
   $('nameInput').addEventListener('keydown', (e) => {
@@ -108,7 +114,7 @@
 
   // auto-rejoin after a page refresh
   if (me.code && me.id && params.get('room') === me.code && localStorage.getItem('dr-name')) {
-    connect(() => send({ type: 'join', code: me.code, playerId: me.id, name: myName() }));
+    connect(me.code, () => send({ type: 'join', code: me.code, playerId: me.id, name: myName() }));
   }
 
   // ---------- rendering ----------
@@ -417,7 +423,13 @@
   }
 
   function submitDrawing() {
-    send({ type: 'submit', round: state.task.round, content: canvas.toDataURL('image/png') });
+    // PNG is sharpest, but very busy drawings can get large: fall back to JPEG to stay under the 1 MB message limit
+    let data = canvas.toDataURL('image/png');
+    for (const q of [0.92, 0.8, 0.6, 0.4]) {
+      if (data.length <= 900 * 1024) break;
+      data = canvas.toDataURL('image/jpeg', q);
+    }
+    send({ type: 'submit', round: state.task.round, content: data });
   }
   $('drawSubmit').onclick = submitDrawing;
 
@@ -442,14 +454,14 @@
       list.replaceChildren();
       list.dataset.key = key;
     }
-    for (let i = list.children.length; i <= r.step; i++) list.append(entryEl(revealData.entries[i], i));
+    for (let i = list.children.length; i <= r.step && revealData.entries[i]; i++) list.append(entryEl(revealData.entries[i], i));
     list.lastElementChild && list.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
-    const atEnd = r.chain === r.totalChains - 1 && r.step === revealData.entries.length - 1;
+    const atEnd = r.chain === r.totalChains - 1 && r.step === revealData.length - 1;
     $('nextBtn').classList.toggle('hidden', !isHost || atEnd);
     $('prevBtn').classList.toggle('hidden', !isHost || (r.chain === 0 && r.step === 0));
     $('lobbyBtn').classList.toggle('hidden', !isHost);
-    $('saveBtn').classList.toggle('hidden', r.step !== revealData.entries.length - 1);
+    $('saveBtn').classList.toggle('hidden', r.step !== revealData.length - 1 || revealData.entries.filter(Boolean).length < revealData.length);
     const host = state.room.players.find((p) => p.id === state.room.hostId);
     $('revealHint').textContent = isHost
       ? (atEnd ? 'That’s everything! Start a new game when you’re ready.' : 'You control the show — press Next (or →).')

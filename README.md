@@ -23,7 +23,39 @@ npm start
 ```
 
 Open http://localhost:3000, create a room and send friends the link.
-For friends on other networks, host it somewhere public (any Node host works) or use a tunnel.
+
+## Publish on Cloudflare
+
+The game runs on **Cloudflare Workers** with a Durable Object per room. The free plan is enough.
+Use Workers, not Pages: Pages can't host the live game server.
+
+**From GitHub (deploys again on every push):**
+
+1. In the Cloudflare dashboard go to **Workers & Pages → Create → Import a repository** and pick this repo.
+2. Settings:
+   - **Build command:** leave empty
+   - **Deploy command:** `npx wrangler deploy`
+   - **Root directory:** `/`
+3. Save and deploy. The game will be at `https://doodle-relay.<your-subdomain>.workers.dev`.
+
+**From your computer instead:**
+
+```bash
+npx wrangler login
+```
+
+```bash
+npm run deploy
+```
+
+To try the Cloudflare version locally, run `npm run dev` and open http://localhost:8787.
+
+## How the code is laid out
+
+- `src/room.js` holds the game rules. Both servers use it.
+- `server.js` is the plain Node server (`npm start`).
+- `worker/index.js` is the Cloudflare Worker and Durable Object (`wrangler.jsonc` configures it).
+- `public/` holds the page, styles and drawing tools.
 
 ## Features
 
