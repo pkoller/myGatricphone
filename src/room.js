@@ -6,6 +6,7 @@ const MAX_PLAYERS = 16;
 const MIN_PLAYERS = 2;
 const GRACE_MS = 4000; // extra time for clients to auto-submit after the timer ends
 const MAX_TEXT = 120;
+const MAX_ROUNDS = 10;
 // Cloudflare WebSockets allow 1 MiB per message, so keep drawings below that.
 const MAX_IMAGE = 950 * 1024;
 
@@ -56,7 +57,7 @@ export class Room {
     this.hostId = null;
     this.players = []; // { id, name, socket, connected }
     this.phase = 'lobby'; // lobby | playing | reveal
-    this.settings = { drawTime: 90, guessTime: 45 };
+    this.settings = { drawTime: 90, guessTime: 45, rounds: 0 };
     this.game = null;
     this.reveal = null;
   }
@@ -147,6 +148,8 @@ export class Room {
         if (!isHost || this.phase !== 'lobby') return;
         this.settings.drawTime = clamp(Number(msg.drawTime) || 90, 20, 300);
         this.settings.guessTime = clamp(Number(msg.guessTime) || 45, 10, 180);
+        // rounds: 0 = auto (one turn per player); otherwise pairs of text + drawing turns
+        this.settings.rounds = clamp(Number(msg.rounds) || 0, 0, MAX_ROUNDS);
         this.broadcastState();
         break;
       case 'start':
@@ -188,7 +191,7 @@ export class Room {
     this.hostId = null;
     this.players = [];
     this.phase = 'lobby';
-    this.settings = { drawTime: 90, guessTime: 45 };
+    this.settings = { drawTime: 90, guessTime: 45, rounds: 0 };
     this.game = null;
     this.reveal = null;
   }
@@ -285,7 +288,9 @@ export class Room {
       order,
       names: Object.fromEntries(active.map((p) => [p.id, p.name])),
       round: -1,
-      totalRounds: order.length,
+      // Each turn moves every chain to the next player. With more turns than
+      // players, chains simply keep going around the circle.
+      totalRounds: this.settings.rounds ? this.settings.rounds * 2 : order.length,
       chains: order.map(() => []),
       submitted: new Set(),
       deadline: 0,

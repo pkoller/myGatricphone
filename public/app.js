@@ -173,7 +173,12 @@
       $('playerCount').textContent = `${room.players.length}`;
       $('drawTime').value = room.settings.drawTime;
       $('guessTime').value = room.settings.guessTime;
-      $('drawTime').disabled = $('guessTime').disabled = !isHost;
+      $('rounds').value = room.settings.rounds || 0;
+      $('drawTime').disabled = $('guessTime').disabled = $('rounds').disabled = !isHost;
+      const n = room.players.length;
+      const turns = room.settings.rounds ? room.settings.rounds * 2 : n;
+      $('roundsHint').textContent = `Each chain gets ${turns} turns` +
+        (turns > n ? ', so chains go around the group more than once.' : '.');
       $('startBtn').classList.toggle('hidden', !isHost);
       const host = room.players.find((p) => p.id === room.hostId);
       $('lobbyHint').textContent = isHost
@@ -190,7 +195,7 @@
         deadline = Date.now() + task.timeLeft;
         setupTask(task);
       }
-      $('roundInfo').textContent = `Round ${task.round + 1} of ${task.totalRounds}`;
+      $('roundInfo').textContent = `Turn ${task.round + 1} of ${task.totalRounds}`;
       if (task.spectating || task.submitted) {
         show('wait');
         $('waitList').replaceChildren(...room.players.filter((p) => p.connected).map((p) => playerItem(p, { done: true })));
@@ -243,9 +248,10 @@
     try { await navigator.clipboard.writeText($('shareLink').value); toast('Link copied!'); }
     catch { $('shareLink').select(); toast('Press Ctrl+C to copy'); }
   };
-  const sendSettings = () => send({ type: 'settings', drawTime: +$('drawTime').value, guessTime: +$('guessTime').value });
+  const sendSettings = () => send({ type: 'settings', drawTime: +$('drawTime').value, guessTime: +$('guessTime').value, rounds: +$('rounds').value });
   $('drawTime').onchange = sendSettings;
   $('guessTime').onchange = sendSettings;
+  $('rounds').onchange = sendSettings;
   $('startBtn').onclick = () => send({ type: 'start' });
 
   // ---------- text submit ----------

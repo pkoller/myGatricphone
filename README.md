@@ -61,6 +61,7 @@ To try the Cloudflare version locally, run `npm run dev` and open http://localho
 
 - Rooms with 5-letter codes and share links, for 2–16 players
 - Drawing tools: pen, fill bucket, eraser, 4 brush sizes, 16 colours, undo, clear
+- A **Rounds** setting: "Auto" gives one turn per player; or pick a number of rounds, where each round is a text turn plus a drawing turn (e.g. 4 players × 3 rounds = 6 turns, so chains go around the group more than once)
 - Timers the host can change; if time runs out, whatever you have is sent automatically
 - If you refresh the page, you rejoin the same room
 - The host controls the reveal; anyone can save a finished chain as an image
